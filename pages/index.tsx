@@ -13,14 +13,10 @@ export default function Page() {
       return <LoadingPage />;
     }
     if (!isLoggedIn) return <LoginForm />;
-    return <section className="bg-gray-50 dark:bg-gray-900">
-      <div className="flex flex-col mx-auto md:h-screen lg:py-0">
-        <div>
-          <Header />
-        </div>
-        <div className="flex-1 flex flex-col items-center justify-center">
-          <MainCalendar />
-        </div>
+    return <section className="min-h-svh bg-[#1b1e2b] text-white flex flex-col">
+      <Header />
+      <div className="flex-1 flex gap-6 min-h-0 p-4 sm:p-6 *:flex-1 *:min-w-0">
+        <MainCalendar />
       </div>
     </section>;
   }

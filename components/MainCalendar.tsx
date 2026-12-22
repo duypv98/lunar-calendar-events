@@ -1,20 +1,100 @@
 import { apiGetEvents } from "@/apis/event.api";
-import Event, { EventRecurringType } from "@/models/Event";
-import { LunarDate, SolarDate } from "@nghiavuive/lunar_date_vi";
-import classNames from "classnames";
+import CalendarSidebar, { EventCategoryFilters } from "@/components/CalendarSidebar";
+import CalendarToolbar from "@/components/CalendarToolbar";
+import EventFormDialog from "@/components/EventFormDialog";
+import { Card } from "@/components/ui/card";
+import Event, { EventCategory, getEventCategoryStyle } from "@/models/Event";
+import { CalendarEvent, expandEvents } from "@/utils/expandEvents";
+import { SolarDate } from "@nghiavuive/lunar_date_vi";
+import { cn } from "cn";
 import _ from "lodash";
 import moment from 'moment';
 import "moment/locale/vi";
 import { useSession } from "next-auth/react";
-import { title } from "process";
-import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
-import { Calendar, CalendarProps, momentLocalizer } from "react-big-calendar";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Calendar, CalendarProps, Components, DateHeaderProps, EventProps, HeaderProps, momentLocalizer } from "react-big-calendar";
 const localizer = momentLocalizer(moment);
+
+const formatWeekday = (date: Date) => {
+  const day = moment(date).day();
+  return day === 0 ? "CN" : `T${day + 1}`;
+};
+
+const getLunarLabel = (date: Date, withMonth = false) => {
+  const lunarDate = new SolarDate(date).toLunarDate().get();
+  let text = `${lunarDate.day}`;
+  if (lunarDate.day === 1 || withMonth) {
+    text = `${lunarDate.day}/${lunarDate.month}`;
+    if (lunarDate.leap_month) text += " (nhuận)";
+  }
+  return { text, highlight: lunarDate.day === 1 || lunarDate.day === 15 };
+};
+
+const MonthDateHeader = ({ date, isOffRange, onDrillDown }: DateHeaderProps) => {
+  const m = moment(date);
+  const isToday = m.isSame(new Date(), "day");
+  const lunar = getLunarLabel(date);
+  return <div className="flex items-start justify-between px-2 pt-1.5">
+    <button
+      type="button"
+      onClick={onDrillDown}
+      className={cn(
+        "flex size-6 items-center justify-center rounded-full text-sm font-semibold text-[#1b1e2b]",
+        { "text-[#c0392b]": m.day() === 0 },
+        { "text-[#6b7280]": isOffRange && m.day() !== 0 },
+        { "bg-[#1b1e2b] text-white": isToday },
+      )}
+    >{m.date()}</button>
+    <span className={cn("pt-1 text-[11px] text-[#6b7280]", { "font-semibold text-[#c0392b]": lunar.highlight })}>
+      {lunar.text}
+    </span>
+  </div>
+};
+
+const MonthHeader = ({ date, label }: HeaderProps) => {
+  return <span className={cn({ "text-[#c0392b]": moment(date).day() === 0 })}>{label}</span>
+};
+
+const WeekHeader = ({ date }: HeaderProps) => {
+  const m = moment(date);
+  const lunar = getLunarLabel(date, m.day() === 1);
+  return <div className="flex flex-col items-center leading-tight">
+    <span className={cn({ "text-[#c0392b]": m.day() === 0 })}>{formatWeekday(date)} {m.date()}</span>
+    <span className={cn("text-[11px] font-normal text-[#6b7280]", { "font-semibold text-[#c0392b]": lunar.highlight })}>
+      {lunar.text}
+    </span>
+  </div>
+};
+
+const MonthEvent = ({ event, title }: EventProps<CalendarEvent>) => {
+  const m = moment(event.start);
+  const time = m.minute() ? m.format("H[h]mm") : m.format("H[h]");
+  return <span>{event.allDay ? title : `${time} ${title}`}</span>
+};
+
+const AgendaEvent = ({ event, title }: EventProps<CalendarEvent>) => {
+  return <span className="flex items-center gap-2">
+    <span className={cn("size-2.5 shrink-0 rounded-[3px]", getEventCategoryStyle(event.resource.category).dotClassName)} />
+    {title}
+  </span>
+};
+
+const isCategoryVisible = (event: CalendarEvent, filters: EventCategoryFilters) => {
+  const category = event.resource.category;
+  return !category || filters[category] !== false;
+};
 
 const MainCalendar = () => {
   const { status, data: session } = useSession();
   const [events, setEvents] = useState<Event[]>([]);
+  const [todayRawEvents, setTodayRawEvents] = useState<Event[]>([]);
   const [view, setView] = useState<CalendarProps["view"]>("month");
+  const [filters, setFilters] = useState<EventCategoryFilters>(() => (
+    Object.fromEntries(Object.values(EventCategory).map((c) => [c, true])) as EventCategoryFilters
+  ));
+  const [today] = useState(() => new Date());
+  const [dialog, setDialog] = useState<{ open: boolean; event: Event | null }>({ open: false, event: null });
+  const [reloadKey, setReloadKey] = useState(0);
   const [range, setRange] = useState<Date[] | { start: Date; end: Date }>({
     start: moment().startOf("month").toDate(),
     end: moment().endOf("month").toDate()
@@ -61,97 +141,114 @@ const MainCalendar = () => {
         setEvents(events);
       })
     })
-  }, [status, userId, range]);
+  }, [status, userId, range, reloadKey]);
 
-  return <Calendar
-    className="bg-white"
-    localizer={localizer}
-    onRangeChange={(range) => {
-      if (getEventController.current) {
-        getEventController.current.abort();
-      }
-      setRange(range);
-    }}
-    events={events.flatMap((e) => {
-      let startTime = e.start_time;
-      let endTime = e.end_time;
+  useEffect(() => {
+    if (status !== "authenticated" || isNaN(userId) || !userId) return;
+    apiGetEvents({
+      startDate: moment(today).startOf("day").valueOf(),
+      endDate: moment(today).endOf("day").valueOf(),
+    }).then((events) => {
+      startTransition(() => {
+        setTodayRawEvents(events);
+      })
+    })
+  }, [status, userId, today, reloadKey]);
 
-      if (!startTime || !endTime) {
-        // Check recurring
-        if (e.recurring_type === EventRecurringType.Yearly) {
-          // TODO: range of recurring
-          if (e.is_lunar) {
-            return lunarYears.map((ly) => {
-              const ld = new LunarDate({ year: ly, month: e.recurring_month, day: e.recurring_date, leap_month: e.leap_month });
-              ld.init();
-              const sl = ld.toSolarDate().get();
-              const start = moment(`${sl.year}-${sl.month}-${sl.day} ${e.start_time_str}`);
-              const end = moment(`${sl.year}-${sl.month}-${sl.day} ${e.end_time_str}`);
-              return {
-                title: e.title,
-                start: start.toDate(),
-                end: end.toDate()
-              }
-            })
-          } else {
-            return years.map((y) => {
-              const start = moment(`${y}-${e.recurring_month}-${e.recurring_date} ${e.start_time_str}`);
-              const end = moment(`${y}-${e.recurring_month}-${e.recurring_date} ${e.end_time_str}`);
-              return {
-                title: e.title,
-                start: start.toDate(),
-                end: end.toDate()
-              }
-            })
+  const calendarEvents = useMemo(() => {
+    return expandEvents(events, { years, lunarYears }).filter((e) => isCategoryVisible(e, filters));
+  }, [events, years, lunarYears, filters]);
+
+  const todayEvents = useMemo(() => {
+    const dayStart = moment(today).startOf("day");
+    const dayEnd = moment(today).endOf("day");
+    return _.sortBy(
+      expandEvents(todayRawEvents, {
+        years: [dayStart.year()],
+        lunarYears: [new SolarDate(today).toLunarDate().get().year],
+      }).filter((e) => (
+        moment(e.start).isSameOrBefore(dayEnd) && moment(e.end).isAfter(dayStart) && isCategoryVisible(e, filters)
+      )),
+      [(e) => !e.allDay, (e) => e.start.getTime()]
+    );
+  }, [todayRawEvents, today, filters]);
+
+  const eventPropGetter = useCallback((event: CalendarEvent) => {
+    if (view === "agenda") return {};
+    return { className: getEventCategoryStyle(event.resource.category).className };
+  }, [view]);
+
+  const dayPropGetter = useCallback((date: Date) => {
+    if (!moment(date).isSame(today, "day")) return {};
+    return { style: { backgroundColor: "#eaf1fb", boxShadow: "inset 0 0 0 1.5px #3f63ad" } };
+  }, [today]);
+
+  const openCreate = useCallback(() => setDialog({ open: true, event: null }), []);
+  const openEdit = useCallback((event: Event) => setDialog({ open: true, event }), []);
+  const onDialogOpenChange = useCallback((open: boolean) => setDialog((prev) => ({ ...prev, open })), []);
+  const onSaved = useCallback(() => setReloadKey((key) => key + 1), []);
+
+  const components = useMemo<Components<CalendarEvent>>(() => ({
+    toolbar: (props) => <CalendarToolbar {...props} onAddEvent={openCreate} />,
+    month: {
+      header: MonthHeader,
+      dateHeader: MonthDateHeader,
+      event: MonthEvent,
+    },
+    week: {
+      header: WeekHeader,
+    },
+    agenda: {
+      event: AgendaEvent,
+    },
+  }), [openCreate]);
+
+  return <div className="flex h-full min-h-0 w-full flex-1 gap-6">
+    <CalendarSidebar
+      today={today}
+      todayEvents={todayEvents}
+      filters={filters}
+      onFiltersChange={setFilters}
+      onEditEvent={openEdit}
+    />
+    <Card className="relative min-h-[600px] min-w-0 flex-1 gap-0 bg-white py-0 text-[#1b1e2b] ring-0">
+      <Calendar<CalendarEvent>
+        className="absolute inset-0"
+        localizer={localizer}
+        onRangeChange={(range) => {
+          if (getEventController.current) {
+            getEventController.current.abort();
           }
-        }
-      }
-      if (!startTime || !endTime) return null;
-
-      return {
-        title: e.title,
-
-        start: new Date(startTime),
-        end: new Date(endTime),
-      }
-    }).filter(Boolean)}
-    startAccessor="start"
-    endAccessor="end"
-    style={{ height: "67vh", width: "80vw" }}
-    view={view}
-    onView={setView}
-    components={{
-      dateCellWrapper(props) {
-        const index = props.range.indexOf(props.value);
-        const solarDate = new SolarDate(props.value);
-        const lunarDate = solarDate.toLunarDate().get();
-        let lunarDateStr = `${lunarDate.day}`;
-        if (lunarDate.day === 1 || (view === "week" && index === 0)) {
-          lunarDateStr = `${lunarDate.day}/${lunarDate.month}`;
-          if (lunarDate.leap_month) lunarDateStr += " (nhuận)";
-        }
-        return <>
-          {props.children}
-          <span className={classNames("absolute h-full border-r-[1px] border-[#d9d9d9]",
-            { hidden: view !== "month" }
-          )} style={{
-            left: `calc(100% / 7 * ${index})`,
-            width: `calc(100% / ${view === "day" ? 1 : 7})`
-          }} />
-          <span
-            className={classNames("absolute flex justify-center",
-              { ["bottom-1 pr-1"]: view === "month" },
-              { hidden: view === "day" },
-            )}
-            style={{
-              left: `calc(100% / 7 * ${index})`,
-              width: `calc(100% / ${view === "day" ? 1 : 7})`,
-            }}
-          >{lunarDateStr}</span>
-        </>
-      }
-    }}
-  />
+          setRange(range);
+        }}
+        events={calendarEvents}
+        startAccessor="start"
+        endAccessor="end"
+        views={["month", "week", "day", "agenda"]}
+        view={view}
+        onView={setView}
+        popup
+        messages={{
+          showMore: (n) => `+${n} sự kiện`,
+          allDay: "Cả ngày",
+          date: "Ngày",
+          time: "Thời gian",
+          event: "Sự kiện",
+          noEventsInRange: "Không có sự kiện nào.",
+        }}
+        formats={{ weekdayFormat: formatWeekday }}
+        eventPropGetter={eventPropGetter}
+        dayPropGetter={dayPropGetter}
+        components={components}
+      />
+    </Card>
+    <EventFormDialog
+      open={dialog.open}
+      event={dialog.event}
+      onOpenChange={onDialogOpenChange}
+      onSaved={onSaved}
+    />
+  </div>
 }
 
 export default MainCalendar;

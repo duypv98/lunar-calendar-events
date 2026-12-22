@@ -4,11 +4,93 @@ body {
     text-transform: capitalize;
   }
 
+  $rbc-border: #e5e7eb;
+
+  .rbc-calendar {
+    font-size: 13px;
+  }
+
+  .rbc-month-view,
+  .rbc-time-view {
+    border: none;
+    border-top: 1px solid $rbc-border;
+  }
+
+  .rbc-header {
+    padding: 8px 0;
+    border-bottom: 1px solid $rbc-border;
+    font-size: 11px;
+    font-weight: 700;
+    color: #374151;
+  }
+
+  .rbc-time-header-cell {
+    flex-shrink: 0;
+  }
+
+  .rbc-header + .rbc-header,
+  .rbc-day-bg + .rbc-day-bg,
+  .rbc-month-row + .rbc-month-row,
+  .rbc-time-header-content,
+  .rbc-time-content,
+  .rbc-time-content > * + * > *,
+  .rbc-timeslot-group,
+  .rbc-day-slot .rbc-time-slot,
+  .rbc-agenda-view table.rbc-agenda-table,
+  .rbc-agenda-view table.rbc-agenda-table tbody > tr > td + td,
+  .rbc-agenda-view table.rbc-agenda-table tbody > tr + tr,
+  .rbc-agenda-view table.rbc-agenda-table thead > tr > th {
+    border-color: $rbc-border;
+  }
+
+  .rbc-day-slot .rbc-time-slot {
+    border-top-color: #f3f4f6;
+  }
+
+  .rbc-off-range-bg {
+    background: #eceef2;
+  }
+
   .rbc-date-cell {
-    display: flex;
-    justify-content: center;
-    .rbc-button-link {
-      font-size: 24px;
-    }
+    padding: 0;
+    text-align: left;
+  }
+
+  .rbc-row-segment {
+    padding: 1px 4px;
+  }
+
+  .rbc-event {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .rbc-day-slot .rbc-event {
+    border: 1px solid rgb(0 0 0 / 8%);
+  }
+
+  .rbc-event:focus {
+    outline: 2px solid rgb(63 99 173 / 40%);
+  }
+
+  .rbc-show-more {
+    padding: 0 6px;
+    background: transparent;
+    color: #3f63ad;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .rbc-overlay {
+    border: 1px solid $rbc-border;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  }
+
+  .rbc-agenda-view {
+    padding: 0 16px 16px;
   }
 }

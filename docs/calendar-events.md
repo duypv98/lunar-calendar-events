@@ -16,9 +16,9 @@ pages/
   api/events.ts             GET /api/events?startDate&endDate, POST /api/events (auth required)
   api/events/[id].ts        PATCH / DELETE /api/events/:id (auth required, owner only)
 components/
-  MainCalendar.tsx          Fetch (visible range + today), category filters, react-big-calendar props/components
-  CalendarSidebar.tsx       Today's solar/lunar date, today's events, category filter checkboxes
-  CalendarToolbar.tsx       react-big-calendar toolbar: title, prev/today/next, view tabs, "Thêm sự kiện" placeholder
+  MainCalendar.tsx          Fetch (visible range + selected day), selected date, category filters, react-big-calendar props/components
+  CalendarSidebar.tsx       Selected day's solar/lunar date and events, category filter checkboxes
+  CalendarToolbar.tsx       react-big-calendar toolbar: title, prev/today/next, view tabs, "Thêm sự kiện"
   ui/                       shadcn/ui components
   Header.tsx, LoginForm.tsx, LoadingPage.tsx, LoadingIcon.tsx
 apis/event.api.ts           Client wrapper: apiGetEvents()
@@ -179,7 +179,9 @@ Successes use status 200 (not 201) because `utils/fetcher` treats any other stat
 
 Each occurrence is `{ title, start, end, allDay, resource }`, where `resource` is the stored row and `allDay` is true when the occurrence starts at 00:00 and lasts to 23:59 or later. Occurrences that fall outside the visible grid are generated anyway, and the calendar ignores them. `MainCalendar` then drops occurrences whose category is unchecked in the sidebar.
 
-A second request fetches today's events (start to end of today). These are expanded with today's solar and lunar year, filtered to occurrences that overlap today, and listed in `CalendarSidebar` (all-day first, then by start time).
+`MainCalendar` keeps a `selectedDate` (today on load). The calendar is `selectable`, so clicking a day cell (or a time slot in week/day view) sets `selectedDate` through `onSelectSlot`, and "Hôm nay" resets it to today. Clicking the day number still drills down to the day view. Navigating months leaves the selection alone.
+
+A second request fetches the selected day's events (start to end of that day). These are expanded with that day's solar and lunar year, filtered to occurrences that overlap it, and listed in `CalendarSidebar` (all-day first, then by start time) together with the selected day's solar date, lunar date and Can Chi name.
 
 ### 5. Rendering (`react-big-calendar` props and components)
 
@@ -187,7 +189,7 @@ A second request fetches today's events (start to end of today). These are expan
 - `formats.weekdayFormat` gives `T2`…`T7` and `CN`. `messages` are Vietnamese, with `showMore` rendered as `+n sự kiện`; `popup` opens the overflow list in place.
 - `eventPropGetter` applies `EVENT_CATEGORIES[category].className` (skipped in agenda view, where `components.agenda.event` draws a coloured dot instead). These classes use Tailwind's `!` modifier, because the unlayered `react-big-calendar.css` would otherwise beat layered utilities.
 - `components.month.event` prefixes non-all-day events with their start time (`9h`, `14h30`).
-- `dayPropGetter` tints today's cell/column and gives it a blue inset border.
+- `dayPropGetter` tints the selected day's cell/column and gives it a blue inset border. Today is marked separately by the dark circle in the date header.
 - `components.month.dateHeader` puts the solar day on the left (red on Sundays, white in a dark circle for today) and the lunar day on the right: `15`, or `1/11` on lunar day 1, red on lunar days 1 and 15, with ` (nhuận)` for leap months.
 - `components.week.header` shows `T3 22` with the lunar day under it (`day/month` on Mondays and lunar day 1).
 - Calendar styling overrides (borders, off-range background, chips, header row) live in `styles/_global.scss`.

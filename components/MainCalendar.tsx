@@ -87,12 +87,12 @@ const isCategoryVisible = (event: CalendarEvent, filters: EventCategoryFilters) 
 const MainCalendar = () => {
   const { status, data: session } = useSession();
   const [events, setEvents] = useState<Event[]>([]);
-  const [todayRawEvents, setTodayRawEvents] = useState<Event[]>([]);
+  const [selectedRawEvents, setSelectedRawEvents] = useState<Event[]>([]);
   const [view, setView] = useState<CalendarProps["view"]>("month");
   const [filters, setFilters] = useState<EventCategoryFilters>(() => (
     Object.fromEntries(Object.values(EventCategory).map((c) => [c, true])) as EventCategoryFilters
   ));
-  const [today] = useState(() => new Date());
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [dialog, setDialog] = useState<{ open: boolean; event: Event | null }>({ open: false, event: null });
   const [reloadKey, setReloadKey] = useState(0);
   const [range, setRange] = useState<Date[] | { start: Date; end: Date }>({
@@ -146,32 +146,32 @@ const MainCalendar = () => {
   useEffect(() => {
     if (status !== "authenticated" || isNaN(userId) || !userId) return;
     apiGetEvents({
-      startDate: moment(today).startOf("day").valueOf(),
-      endDate: moment(today).endOf("day").valueOf(),
+      startDate: moment(selectedDate).startOf("day").valueOf(),
+      endDate: moment(selectedDate).endOf("day").valueOf(),
     }).then((events) => {
       startTransition(() => {
-        setTodayRawEvents(events);
+        setSelectedRawEvents(events);
       })
     })
-  }, [status, userId, today, reloadKey]);
+  }, [status, userId, selectedDate, reloadKey]);
 
   const calendarEvents = useMemo(() => {
     return expandEvents(events, { years, lunarYears }).filter((e) => isCategoryVisible(e, filters));
   }, [events, years, lunarYears, filters]);
 
-  const todayEvents = useMemo(() => {
-    const dayStart = moment(today).startOf("day");
-    const dayEnd = moment(today).endOf("day");
+  const selectedEvents = useMemo(() => {
+    const dayStart = moment(selectedDate).startOf("day");
+    const dayEnd = moment(selectedDate).endOf("day");
     return _.sortBy(
-      expandEvents(todayRawEvents, {
+      expandEvents(selectedRawEvents, {
         years: [dayStart.year()],
-        lunarYears: [new SolarDate(today).toLunarDate().get().year],
+        lunarYears: [new SolarDate(selectedDate).toLunarDate().get().year],
       }).filter((e) => (
         moment(e.start).isSameOrBefore(dayEnd) && moment(e.end).isAfter(dayStart) && isCategoryVisible(e, filters)
       )),
       [(e) => !e.allDay, (e) => e.start.getTime()]
     );
-  }, [todayRawEvents, today, filters]);
+  }, [selectedRawEvents, selectedDate, filters]);
 
   const eventPropGetter = useCallback((event: CalendarEvent) => {
     if (view === "agenda") return {};
@@ -179,17 +179,18 @@ const MainCalendar = () => {
   }, [view]);
 
   const dayPropGetter = useCallback((date: Date) => {
-    if (!moment(date).isSame(today, "day")) return {};
+    if (!moment(date).isSame(selectedDate, "day")) return {};
     return { style: { backgroundColor: "#eaf1fb", boxShadow: "inset 0 0 0 1.5px #3f63ad" } };
-  }, [today]);
+  }, [selectedDate]);
 
+  const selectToday = useCallback(() => setSelectedDate(new Date()), []);
   const openCreate = useCallback(() => setDialog({ open: true, event: null }), []);
   const openEdit = useCallback((event: Event) => setDialog({ open: true, event }), []);
   const onDialogOpenChange = useCallback((open: boolean) => setDialog((prev) => ({ ...prev, open })), []);
   const onSaved = useCallback(() => setReloadKey((key) => key + 1), []);
 
   const components = useMemo<Components<CalendarEvent>>(() => ({
-    toolbar: (props) => <CalendarToolbar {...props} onAddEvent={openCreate} />,
+    toolbar: (props) => <CalendarToolbar {...props} onAddEvent={openCreate} onToday={selectToday} />,
     month: {
       header: MonthHeader,
       dateHeader: MonthDateHeader,
@@ -201,12 +202,12 @@ const MainCalendar = () => {
     agenda: {
       event: AgendaEvent,
     },
-  }), [openCreate]);
+  }), [openCreate, selectToday]);
 
   return <div className="flex h-full min-h-0 w-full flex-1 gap-6">
     <CalendarSidebar
-      today={today}
-      todayEvents={todayEvents}
+      date={selectedDate}
+      events={selectedEvents}
       filters={filters}
       onFiltersChange={setFilters}
       onEditEvent={openEdit}
@@ -228,6 +229,8 @@ const MainCalendar = () => {
         view={view}
         onView={setView}
         popup
+        selectable
+        onSelectSlot={({ start }) => setSelectedDate(start)}
         messages={{
           showMore: (n) => `+${n} sự kiện`,
           allDay: "Cả ngày",

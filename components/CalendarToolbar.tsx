@@ -14,9 +14,10 @@ const VIEW_LABELS: Partial<Record<View, string>> = {
 
 type Props = ToolbarProps<CalendarEvent> & {
   onAddEvent?: () => void;
+  onToday?: () => void;
 };
 
-const CalendarToolbar = ({ date, view, views, label, onNavigate, onView, onAddEvent }: Props) => {
+const CalendarToolbar = ({ date, view, views, label, onNavigate, onView, onAddEvent, onToday }: Props) => {
   const viewNames = (Array.isArray(views) ? views : Object.keys(views)) as View[];
   const title = view === "month"
     ? `Tháng ${moment(date).format("M, YYYY")}`
@@ -28,7 +29,10 @@ const CalendarToolbar = ({ date, view, views, label, onNavigate, onView, onAddEv
       <Button variant="ghost" size="icon" aria-label="Trước" onClick={() => onNavigate("PREV")}>
         <ChevronLeft />
       </Button>
-      <Button variant="outline" onClick={() => onNavigate("TODAY")}>Hôm nay</Button>
+      <Button variant="outline" onClick={() => {
+        onNavigate("TODAY");
+        onToday?.();
+      }}>Hôm nay</Button>
       <Button variant="ghost" size="icon" aria-label="Sau" onClick={() => onNavigate("NEXT")}>
         <ChevronRight />
       </Button>

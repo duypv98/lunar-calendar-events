@@ -18,25 +18,25 @@ export const LUNAR_MONTH_NAMES = [
 export type EventCategoryFilters = Record<EventCategory, boolean>;
 
 type Props = {
-  today: Date;
-  todayEvents: CalendarEvent[];
+  date: Date;
+  events: CalendarEvent[];
   filters: EventCategoryFilters;
   onFiltersChange: (filters: EventCategoryFilters) => void;
   onEditEvent: (event: Event) => void;
 };
 
-const CalendarSidebar = ({ today, todayEvents, filters, onFiltersChange, onEditEvent }: Props) => {
-  const mToday = moment(today);
-  const weekday = mToday.format("dddd");
-  const lunarDate = new SolarDate(today).toLunarDate();
+const CalendarSidebar = ({ date, events, filters, onFiltersChange, onEditEvent }: Props) => {
+  const mDate = moment(date);
+  const weekday = mDate.format("dddd");
+  const lunarDate = new SolarDate(date).toLunarDate();
   const lunar = lunarDate.get();
 
   return <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto text-white md:flex">
     <div>
       <p className="text-sm font-semibold">
-        {weekday.charAt(0).toUpperCase() + weekday.slice(1)}, tháng {mToday.month() + 1} năm {mToday.year()}
+        {weekday.charAt(0).toUpperCase() + weekday.slice(1)}, tháng {mDate.month() + 1} năm {mDate.year()}
       </p>
-      <p className="text-[112px] leading-none font-black tracking-tight">{mToday.date()}</p>
+      <p className="text-[112px] leading-none font-black tracking-tight">{mDate.date()}</p>
       <p className="mt-4 text-sm font-semibold text-[#f08a7e]">
         Ngày {lunar.day} tháng {LUNAR_MONTH_NAMES[lunar.month - 1]}{lunar.leap_month ? " (nhuận)" : ""}
       </p>
@@ -48,8 +48,8 @@ const CalendarSidebar = ({ today, todayEvents, filters, onFiltersChange, onEditE
     <Separator className="bg-white/15" />
 
     <div className="flex flex-col gap-3">
-      <p className="text-sm font-bold">{todayEvents.length} sự kiện</p>
-      {todayEvents.map((e, index) => {
+      <p className="text-sm font-bold">{events.length} sự kiện</p>
+      {events.map((e, index) => {
         const style = getEventCategoryStyle(e.resource.category);
         const time = e.allDay
           ? "Cả ngày"

@@ -28,6 +28,10 @@ body {
     flex-shrink: 0;
   }
 
+  .rbc-month-view .rbc-day-bg {
+    cursor: pointer;
+  }
+
   .rbc-header + .rbc-header,
   .rbc-day-bg + .rbc-day-bg,
   .rbc-month-row + .rbc-month-row,

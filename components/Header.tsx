@@ -12,7 +12,7 @@ import { Fragment } from 'react';
 const Header = () => {
   const { data: session } = useSession();
   return (
-    <Disclosure as="nav" className="bg-gray-50 dark:bg-gray-900 border-b shadow-sm">
+    <Disclosure as="nav" className="bg-gray-50 dark:bg-gray-900 border-b shadow-xs">
       {({ open }) => (
         <>
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -29,7 +29,7 @@ const Header = () => {
                 {/* Profile Menu */}
                 <Menu as="div" className="relative ml-3">
                   <div>
-                    <MenuButton className="flex items-center text-sm focus:outline-none">
+                    <MenuButton className="flex items-center text-sm focus:outline-hidden">
                       <UserCircleIcon className="h-6 w-6 text-white" />
                     </MenuButton>
                   </div>
@@ -43,7 +43,7 @@ const Header = () => {
                     leaveFrom="transform opacity-100 scale-100"
                     leaveTo="transform opacity-0 scale-95"
                   >
-                    <MenuItems className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5">
+                    <MenuItems className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black/5">
                       <MenuItem>
                         {({ disabled }) => (
                           <button

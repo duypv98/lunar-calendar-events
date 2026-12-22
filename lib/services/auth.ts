@@ -24,7 +24,6 @@ export default class AuthService {
     const user: User = result.rows[0];
     if (!user) return { code: "WRONG_CREDENTIALS" };
     const isMatchPwd = await this.comparePwd(password, user.password);
-    console.log(isMatchPwd);
     if (!isMatchPwd) return { code: "WRONG_CREDENTIALS" };
 
     return {

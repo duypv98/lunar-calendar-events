@@ -1,3 +1,4 @@
+import ProfileDialog from "@/components/ProfileDialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -7,6 +8,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { signOut, useSession } from "next-auth/react";
 import Link from 'next/link';
+import { useState } from "react";
 
 const getInitials = (name?: string | null) =>
   (name ?? "")
@@ -21,6 +23,7 @@ const getInitials = (name?: string | null) =>
 const Header = () => {
   const { data: session } = useSession();
   const name = session?.user?.name;
+  const [profileOpen, setProfileOpen] = useState(false);
   return (
     <nav className="bg-[#161925] border-b border-white/10">
       <div className="flex h-14 items-center justify-between px-4 sm:px-6">
@@ -38,7 +41,10 @@ const Header = () => {
                 </AvatarFallback>
               </Avatar>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="w-auto min-w-44">
+              <DropdownMenuItem onClick={() => setProfileOpen(true)}>
+                Thông tin cá nhân
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => signOut({ callbackUrl: "/" })}>
                 Logout
               </DropdownMenuItem>
@@ -46,6 +52,7 @@ const Header = () => {
           </DropdownMenu>
         </div>
       </div>
+      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
     </nav>
   );
 };

@@ -26,13 +26,14 @@ export const authOptions: AuthOptions = {
     maxAge: 24 * 60 * 60
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       if (user) {
         token.id = user.id;
         // @ts-ignore
         token.account = user.account;
         token.name = user.name;
       }
+      if (trigger === "update" && typeof session?.name === "string") token.name = session.name;
       return token;
     },
     async session({ session, token }) {

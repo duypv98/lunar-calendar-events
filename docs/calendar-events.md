@@ -194,6 +194,13 @@ A second request fetches the selected day's events (start to end of that day). T
 - `components.week.header` shows `T3 22` with the lunar day under it (`day/month` on Mondays and lunar day 1).
 - Calendar styling overrides (borders, off-range background, chips, header row) live in `styles/_global.scss`.
 
+### 6. User profile (`GET`/`PATCH /api/users/me`)
+
+- `users` has `name` and a nullable `discord_id varchar(32)`. Discord IDs are validated as 17–20 digit snowflakes (empty means `null`), and names must be non-empty and at most 100 characters.
+- The endpoint takes no id: `getSessionUserId` identifies the user from the session token, so each user can only read and update their own profile (`401` without a session, `400` on validation errors). Responses never include `password`.
+- `components/ProfileDialog.tsx` opens from the avatar menu ("Thông tin cá nhân") in `Header`. After saving it calls next-auth's `update({ name })`; the `jwt` callback copies the name into the token on `trigger === "update"`, so the header shows the new name without signing in again.
+- "Gửi tin nhắn thử" calls `POST /api/users/me/discord-test`, which DMs the user's saved `discord_id` (never an ID from the request) through the bot. `lib/discord.ts` uses discord.js `REST` with `DISCORD_APP_TOKEN` (no gateway login): it opens a DM channel and then posts the message. The button is disabled until the typed ID matches the saved one. Discord errors 50007 (bot cannot DM the user) and 10013/50033 (unknown user) become 400 responses with a Vietnamese message. The bot can only DM users who share a server with it, or who have installed the app, and who allow DMs.
+
 ## Where Things Live
 
 - `components/MainCalendar.tsx` holds range/view/filter state, both fetches, and the `react-big-calendar` configuration including lunar cell labels.
@@ -201,6 +208,7 @@ A second request fetches the selected day's events (start to end of that day). T
 - `utils/expandEvents.ts` holds the recurring expansion.
 - `lib/services/event.ts` holds the event query plus create/update validation and SQL.
 - `pages/api/events.ts` and `pages/api/events/[id].ts` handle the auth check, parse the query and body, and map service results to status codes.
+- `lib/services/user.ts` and `pages/api/users/me.ts` hold the profile validation, SQL and endpoint.
 - `models/Event.ts` contains the event shape, the `EventRecurringType` and `EventCategory` enums, and `EVENT_CATEGORIES` (labels and colour classes).
 - `migrations/` is the source of truth for the DB schema. Apply it with `./migrate.sh`, which reads `.env.development.local`.
 

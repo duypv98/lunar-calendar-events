@@ -10,7 +10,7 @@ The data flow is: Postgres `events` table, then `EventService.getList` (a coarse
 
 ```
 pages/
-  _app.tsx                  SessionProvider (next-auth), Nunito font, ToastContainer
+  _app.tsx                  SessionProvider (next-auth), Nunito font, Sonner Toaster
   index.tsx                 Login gate: LoadingPage / LoginForm / Header + MainCalendar
   api/auth/[...nextauth].ts Credentials login, JWT session carrying user.id
   api/events.ts             GET /api/events?startDate&endDate (auth required)

@@ -3,7 +3,7 @@ import "@/styles/_global.scss";
 import { SessionProvider } from "next-auth/react";
 import type { AppProps } from 'next/app';
 import { Nunito } from "next/font/google";
-import { ToastContainer } from "react-toastify";
+import { Toaster } from "@/components/ui/sonner";
 
 const nunito = Nunito({ subsets: ["vietnamese"] });
 
@@ -11,7 +11,7 @@ export default function App({ Component, pageProps }: AppProps) {
   return <SessionProvider session={pageProps.session}>
     <main className={nunito.className}>
       <Component {...pageProps} />
-      <ToastContainer />
+      <Toaster position="top-right" />
     </main>
   </SessionProvider>
 }

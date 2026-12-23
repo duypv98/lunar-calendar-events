@@ -1,0 +1,8 @@
+services:
+  lunar-calendar-events:
+    image: 27.71.230.215:5000/duypv98/lunar-calendar-events:latest
+    container_name: lunar-calendar-events
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      CRON_ENABLED: "true"

@@ -2,7 +2,16 @@ import { SolarDate } from "@nghiavuive/lunar_date_vi";
 import _ from "lodash";
 import moment from "moment";
 import pool from "../db";
-import { EventCategory, EventInput, EventRecurringType } from "@/models/Event";
+import {
+  EventCategory,
+  EventInput,
+  EventRecurringType,
+  EventReminder,
+  EventReminderType,
+  MAX_EVENT_REMINDERS,
+  MAX_REMINDER_OFFSET_MINUTES,
+} from "@/models/Event";
+import type { PoolClient } from "pg";
 
 export type { EventInput };
 
@@ -25,6 +34,63 @@ const EVENT_COLUMNS = [
 const isIntInRange = (v: unknown, min: number, max: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 
+export const REMINDERS_SELECT = `
+  COALESCE((
+    SELECT json_agg(json_build_object('id', r.id, 'type', r.type, 'offset_minutes', r.offset_minutes, 'time_str', r.time_str) ORDER BY r.id)
+    FROM event_reminders r
+    WHERE r.event_id = events.id
+  ), '[]'::json) AS reminders
+`;
+
+const validateReminders = (value: unknown): { reminders: EventReminder[]; error?: undefined } | { reminders?: undefined; error: string } => {
+  if (value == null) return { reminders: [] };
+  if (!Array.isArray(value)) return { error: "Nhắc nhở không hợp lệ" };
+  if (value.length > MAX_EVENT_REMINDERS) return { error: `Tối đa ${MAX_EVENT_REMINDERS} nhắc nhở` };
+  const reminders: EventReminder[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") return { error: "Nhắc nhở không hợp lệ" };
+    if (item.type === EventReminderType.Before) {
+      if (!isIntInRange(item.offset_minutes, 1, MAX_REMINDER_OFFSET_MINUTES)) return { error: "Thời gian nhắc trước phải từ 1 phút đến 7 ngày" };
+      reminders.push({ type: item.type, offset_minutes: item.offset_minutes, time_str: null });
+    } else if (item.type === EventReminderType.DayBefore || item.type === EventReminderType.SameDay) {
+      if (typeof item.time_str !== "string" || !TIME_STR_REGEX.test(item.time_str)) return { error: "Giờ nhắc phải có dạng HH:mm" };
+      reminders.push({ type: item.type, offset_minutes: null, time_str: item.time_str });
+    } else {
+      return { error: "Loại nhắc nhở không hợp lệ" };
+    }
+  }
+  return { reminders };
+};
+
+const replaceReminders = async (client: PoolClient, eventId: number, reminders: EventReminder[]) => {
+  await client.query("DELETE FROM event_reminders WHERE event_id = $1", [eventId]);
+  const saved: EventReminder[] = [];
+  for (const r of reminders) {
+    const result = await client.query(
+      `INSERT INTO event_reminders (event_id, type, offset_minutes, time_str) VALUES ($1, $2, $3, $4)
+      RETURNING id, type, offset_minutes, time_str`,
+      [eventId, r.type, r.offset_minutes, r.time_str]
+    );
+    saved.push(result.rows[0]);
+  }
+  return saved;
+};
+
+const withTransaction = async <T>(fn: (client: PoolClient) => Promise<T>): Promise<T> => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
 export default class EventService {
   static validate(body: any): { input: EventInput; error?: undefined } | { input?: undefined; error: string } {
     if (!body || typeof body !== "object") return { error: "Dữ liệu không hợp lệ" };
@@ -38,6 +104,9 @@ export default class EventService {
 
     const category = body.category ?? null;
     if (category !== null && !Object.values(EventCategory).includes(category)) return { error: "Loại sự kiện không hợp lệ" };
+
+    const { reminders, error: reminderError } = validateReminders(body.reminders);
+    if (reminderError) return { error: reminderError };
 
     const recurringType = body.recurring_type;
     if (recurringType === EventRecurringType.None) {
@@ -58,6 +127,7 @@ export default class EventService {
           recurring_date: null,
           is_lunar: false,
           leap_month: false,
+          reminders,
         },
       };
     }
@@ -86,6 +156,7 @@ export default class EventService {
           recurring_date,
           is_lunar: isLunar,
           leap_month: isLunar && body.leap_month === true,
+          reminders,
         },
       };
     }
@@ -101,8 +172,11 @@ export default class EventService {
       VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")})
       RETURNING *
     `;
-    const result = await pool.query(query, values);
-    return result.rows[0];
+    return withTransaction(async (client) => {
+      const row = (await client.query(query, values)).rows[0];
+      const reminders = input.reminders ?? [];
+      return { ...row, reminders: await replaceReminders(client, row.id, reminders) };
+    });
   }
 
   static async update(userId: number, id: number, input: EventInput) {
@@ -113,8 +187,11 @@ export default class EventService {
       WHERE id = $${EVENT_COLUMNS.length + 1} AND user_id = $${EVENT_COLUMNS.length + 2} AND deleted_at IS NULL
       RETURNING *
     `;
-    const result = await pool.query(query, values);
-    return result.rows[0] ?? null;
+    return withTransaction(async (client) => {
+      const row = (await client.query(query, values)).rows[0];
+      if (!row) return null;
+      return { ...row, reminders: await replaceReminders(client, row.id, input.reminders ?? []) };
+    });
   }
 
   static async remove(userId: number, id: number) {
@@ -145,7 +222,7 @@ export default class EventService {
       return lunarDate.month
     }));
     const query = `
-      SELECT * FROM events
+      SELECT events.*, ${REMINDERS_SELECT} FROM events
       WHERE user_id = $1
       AND deleted_at IS NULL
       AND (

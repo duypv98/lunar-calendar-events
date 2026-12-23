@@ -17,14 +17,53 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import Event, { EVENT_CATEGORIES, EventCategory, EventRecurringType } from "@/models/Event";
+import Event, {
+  EVENT_CATEGORIES,
+  EventCategory,
+  EventRecurringType,
+  EventReminder,
+  EventReminderType,
+  MAX_EVENT_REMINDERS,
+} from "@/models/Event";
 import { cn } from "cn";
-import { Loader2, Trash2Icon } from "lucide-react";
+import { BellPlusIcon, Loader2, Trash2Icon, XIcon } from "lucide-react";
 import moment from "moment";
 import { FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 type Repeat = "none" | "solar" | "lunar";
+
+type ReminderUnit = "minute" | "hour" | "day";
+
+type ReminderForm = {
+  type: EventReminderType;
+  amount: string;
+  unit: ReminderUnit;
+  time: string;
+};
+
+const REMINDER_UNIT_MINUTES: Record<ReminderUnit, number> = { minute: 1, hour: 60, day: 24 * 60 };
+
+const REMINDER_TYPE_LABELS: Record<EventReminderType, string> = {
+  [EventReminderType.Before]: "Trước sự kiện",
+  [EventReminderType.DayBefore]: "Hôm trước lúc",
+  [EventReminderType.SameDay]: "Trong ngày lúc",
+};
+
+const DEFAULT_REMINDER: ReminderForm = { type: EventReminderType.Before, amount: "30", unit: "minute", time: "08:00" };
+
+const toReminderForm = (reminder: EventReminder): ReminderForm => {
+  if (reminder.type !== EventReminderType.Before) {
+    return { ...DEFAULT_REMINDER, type: reminder.type, time: reminder.time_str ?? DEFAULT_REMINDER.time };
+  }
+  const minutes = reminder.offset_minutes ?? 0;
+  const unit: ReminderUnit = minutes % REMINDER_UNIT_MINUTES.day === 0 ? "day" : minutes % REMINDER_UNIT_MINUTES.hour === 0 ? "hour" : "minute";
+  return { ...DEFAULT_REMINDER, amount: `${minutes / REMINDER_UNIT_MINUTES[unit]}`, unit };
+};
+
+const toReminderInput = (reminder: ReminderForm): EventReminder => reminder.type === EventReminderType.Before
+  ? { type: reminder.type, offset_minutes: Number(reminder.amount) * REMINDER_UNIT_MINUTES[reminder.unit], time_str: null }
+  : { type: reminder.type, offset_minutes: null, time_str: reminder.time };
 
 type FormState = {
   title: string;
@@ -38,6 +77,7 @@ type FormState = {
   allDay: boolean;
   startTime: string;
   endTime: string;
+  reminders: ReminderForm[];
 };
 
 const ALL_DAY_START = "00:00";
@@ -57,6 +97,7 @@ const toFormState = (event: Event | null): FormState => {
     allDay: false,
     startTime: "09:00",
     endTime: "10:00",
+    reminders: (event?.reminders ?? []).map(toReminderForm),
   };
   if (!event) return state;
 
@@ -95,6 +136,7 @@ const toInput = (form: FormState): EventInput => {
     recurring_date: isOneOff ? null : Number(form.day),
     is_lunar: isLunar,
     leap_month: isLunar && form.leapMonth,
+    reminders: form.reminders.map(toReminderInput),
   };
 };
 
@@ -118,6 +160,10 @@ const EventFormDialog = ({ open, event, onOpenChange, onSaved }: Props) => {
   }, [open, event]);
 
   const update = (patch: Partial<FormState>) => setForm((prev) => ({ ...prev, ...patch }));
+  const updateReminder = (index: number, patch: Partial<ReminderForm>) => setForm((prev) => ({
+    ...prev,
+    reminders: prev.reminders.map((r, i) => i === index ? { ...r, ...patch } : r),
+  }));
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -153,7 +199,7 @@ const EventFormDialog = ({ open, event, onOpenChange, onSaved }: Props) => {
   };
 
   return <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <DialogHeader>
           <DialogTitle>{event ? "Sửa sự kiện" : "Thêm sự kiện"}</DialogTitle>
@@ -284,6 +330,74 @@ const EventFormDialog = ({ open, event, onOpenChange, onSaved }: Props) => {
             />
           </div>
         </div>}
+
+        <div className="flex flex-col gap-2">
+          <Label>Nhắc nhở</Label>
+          {form.reminders.map((reminder, index) => <div key={index} className="flex items-center gap-2">
+            <Select
+              value={reminder.type}
+              onValueChange={(value) => updateReminder(index, { type: value as EventReminderType })}
+            >
+              <SelectTrigger className="w-36 shrink-0" aria-label="Loại nhắc nhở"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.values(EventReminderType).map((type) => <SelectItem key={type} value={type}>
+                  {REMINDER_TYPE_LABELS[type]}
+                </SelectItem>)}
+              </SelectContent>
+            </Select>
+            {reminder.type === EventReminderType.Before
+              ? <>
+                <Input
+                  type="number"
+                  required
+                  min={1}
+                  max={reminder.unit === "day" ? 7 : reminder.unit === "hour" ? 168 : 10080}
+                  aria-label="Thời lượng"
+                  className="min-w-0 flex-1"
+                  value={reminder.amount}
+                  onChange={(e) => updateReminder(index, { amount: e.target.value })}
+                />
+                <Select value={reminder.unit} onValueChange={(value) => updateReminder(index, { unit: value as ReminderUnit })}>
+                  <SelectTrigger className="w-24 shrink-0" aria-label="Đơn vị"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="minute">phút</SelectItem>
+                    <SelectItem value="hour">giờ</SelectItem>
+                    <SelectItem value="day">ngày</SelectItem>
+                  </SelectContent>
+                </Select>
+              </>
+              : <Input
+                type="time"
+                required
+                aria-label="Giờ nhắc"
+                className="min-w-0 flex-1"
+                value={reminder.time}
+                onChange={(e) => updateReminder(index, { time: e.target.value })}
+              />}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Xóa nhắc nhở"
+              onClick={() => update({ reminders: form.reminders.filter((_, i) => i !== index) })}
+            >
+              <XIcon />
+            </Button>
+          </div>)}
+          {form.reminders.length < MAX_EVENT_REMINDERS && <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onClick={() => update({ reminders: [...form.reminders, { ...DEFAULT_REMINDER }] })}
+          >
+            <BellPlusIcon />
+            Thêm nhắc nhở
+          </Button>}
+          <p className="text-xs text-muted-foreground">
+            Nhắc nhở được gửi qua Discord, cần lưu Discord ID trong Thông tin cá nhân.
+          </p>
+        </div>
 
         <DialogFooter>
           {event && <AlertDialog open={confirmOpen} onOpenChange={(value) => !deleting && setConfirmOpen(value)}>

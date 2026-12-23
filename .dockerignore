@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+.vscode
+.cursor
+docs
+.env.development*
+.env.example
+tsconfig.tsbuildinfo

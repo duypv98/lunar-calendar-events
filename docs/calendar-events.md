@@ -201,6 +201,18 @@ A second request fetches the selected day's events (start to end of that day). T
 - `components/ProfileDialog.tsx` opens from the avatar menu ("Thông tin cá nhân") in `Header`. After saving it calls next-auth's `update({ name })`; the `jwt` callback copies the name into the token on `trigger === "update"`, so the header shows the new name without signing in again.
 - "Gửi tin nhắn thử" calls `POST /api/users/me/discord-test`, which DMs the user's saved `discord_id` (never an ID from the request) through the bot. `lib/discord.ts` uses discord.js `REST` with `DISCORD_APP_TOKEN` (no gateway login): it opens a DM channel and then posts the message. The button is disabled until the typed ID matches the saved one. Discord errors 50007 (bot cannot DM the user) and 10013/50033 (unknown user) become 400 responses with a Vietnamese message. The bot can only DM users who share a server with it, or who have installed the app, and who allow DMs.
 
+### 7. Discord reminders (`event_reminders`, `lib/reminders/`)
+
+- Each event has up to 5 reminders (`MAX_EVENT_REMINDERS`) in `event_reminders`, which cascade-delete with the event. There are three types: `before` (`offset_minutes`, from 1 minute to 7 days before the start), `day_before` (`time_str` HH:mm on the previous day) and `same_day` (`time_str` HH:mm on the event's day).
+- Reminders are sent and saved with the event. `POST`/`PATCH /api/events` validate `reminders` and replace them in the same transaction as the event row, and `GET` returns them through a `json_agg` subquery (`REMINDERS_SELECT`). The form section is in `EventFormDialog` ("Nhắc nhở"). Replacing reminders gives them new ids.
+- The scheduler runs only when `CRON_ENABLED=true`. `instrumentation.ts` then calls `startReminderCron()` once per Node.js process.
+  - `lib/reminders/cron.ts` uses node-cron in `TZ` (default `Asia/Ho_Chi_Minh`). It runs a sync on startup for the rest of the day, a daily scan at 00:00 for the whole day, and a re-sync every 5 minutes so edits made through the web instances are picked up.
+  - `syncReminders` (`lib/reminders/scheduler.ts`) creates one node-schedule job per reminder occurrence, keyed `reminderId:occurrenceStart`. It cancels jobs that are no longer due, for example after an edit or delete. Reminders whose time passed less than 1 minute ago fire immediately; older ones are skipped.
+  - `computeDueReminders` (`lib/reminders/compute.ts`) expands occurrences with `expandEvents`. It only includes events that aren't deleted and whose owner has a `discord_id`.
+- When a job fires, it recomputes that event's reminders from the DB first, so stale jobs for edited or deleted events do nothing. It then inserts into `reminder_logs`, whose unique key is `(reminder_id, occurrence_start)`, and sends only if the insert succeeded. A reminder is therefore sent at most once, even across restarts. Discord failures are stored in `reminder_logs.error`.
+- `lib/reminders/message.ts` formats the DM with the title, time, date (solar and lunar), category and description. It's sent with `sendDirectMessage` from `lib/discord.ts`.
+- Deployment: `build.sh` builds the `Dockerfile` image and pushes `27.71.230.215:5000/duypv98/lunar-calendar-events:latest`. The image bakes in `.env.production.local` and defaults to `CRON_ENABLED=false`. Run web pods as they are, and run exactly one pod with `CRON_ENABLED=true`. Multiple cron pods wouldn't double-send, thanks to `reminder_logs`, but they would duplicate the work. Run migrations separately (`yarn migrate up` works inside the image).
+
 ## Where Things Live
 
 - `components/MainCalendar.tsx` holds range/view/filter state, both fetches, and the `react-big-calendar` configuration including lunar cell labels.

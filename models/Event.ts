@@ -59,6 +59,22 @@ export const DEFAULT_EVENT_CATEGORY_STYLE: EventCategoryStyle = {
 export const getEventCategoryStyle = (category: EventCategory | null) =>
   (category && EVENT_CATEGORIES[category]) || DEFAULT_EVENT_CATEGORY_STYLE;
 
+export enum EventReminderType {
+  Before = "before",
+  DayBefore = "day_before",
+  SameDay = "same_day",
+}
+
+export type EventReminder = {
+  id?: number;
+  type: EventReminderType;
+  offset_minutes: number | null;
+  time_str: string | null;
+};
+
+export const MAX_EVENT_REMINDERS = 5;
+export const MAX_REMINDER_OFFSET_MINUTES = 7 * 24 * 60;
+
 export type EventInput = {
   title: string;
   description: string | null;
@@ -72,6 +88,7 @@ export type EventInput = {
   recurring_date: number | null;
   is_lunar: boolean;
   leap_month: boolean;
+  reminders?: EventReminder[];
 };
 
 export default class Event {
@@ -91,6 +108,7 @@ export default class Event {
   user_id: number;
   is_lunar: boolean;
   category: EventCategory | null;
+  reminders: EventReminder[];
 
   constructor(data: Partial<Event> = {}) {
     this.id = data.id ?? 0;
@@ -109,5 +127,6 @@ export default class Event {
     this.user_id = data.user_id ?? 0;
     this.is_lunar = data.is_lunar ?? false;
     this.category = data.category ?? null;
+    this.reminders = data.reminders ?? [];
   }
 }
